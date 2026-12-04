@@ -143,7 +143,7 @@ Seit 10.10.2026 in Kotlin; der alte Python-Bot (discord.py) liegt im Git-Tag `py
   per dc“, „er soll einfach gewinnen wenn er raus gevoted wird“; CrewStats 1.13.0 `Jester.cs`/`JesterRules.cs`, Config
   `[Jester] Enabled` (Standard aus) + `Chance`): für **normales Among Us ohne TOR**, nur der Host braucht die Mod. Start-Knopf →
   Mod fragt verschlüsselt `jester` {players} (gleicher ?wait=true-Ablauf wie Rollenwünsche), Bot antwortet `jester-reply` {linked}
-  (`RoleWishCommands.answerJester`). Im Intro wählt der Host-Mod mit `RandomNumberGenerator` einen verknüpften Crewmate (≥ 3 Crew)
+  (`RoleWishCommands.answerJester`). Im Intro wählt der Host-Mod mit `RandomNumberGenerator` einen verknüpften, nicht gesperrten Crewmate (≥ 3 Crew)
   und schickt `jester-pick` {fc, code} → Bot DM (`ui/JesterUi.kt`), im Log-Channel kein Name; auch der Host erfährt nichts. Jester
   rausgewählt (`PlayerControl.Exiled`-Postfix) → `CheckEndCriteria` gesperrt, nach 0,3 s Jester `ImpostorGhost` + alle Impostor
   `CrewmateGhost` (RpcSetRole, canOverride), nach 1,2 s `RpcEndGame(ImpostorsByVote)` → jedes Spiel ohne Mod zeigt nur den Jester

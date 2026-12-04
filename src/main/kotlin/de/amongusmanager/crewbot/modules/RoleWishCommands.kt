@@ -27,6 +27,7 @@ import de.amongusmanager.crewbot.services.RoleWishError
 import de.amongusmanager.crewbot.services.WishMessage
 import de.amongusmanager.crewbot.services.WishProtocol
 import de.amongusmanager.crewbot.services.WishProtocolError
+import de.amongusmanager.crewbot.services.normalizeFriendCode
 import de.amongusmanager.crewbot.ui.Palette
 import de.amongusmanager.crewbot.ui.ROLE_WISH_RULES
 import de.amongusmanager.crewbot.ui.Tone
@@ -303,7 +304,8 @@ class RoleWishCommands(private val bot: CrewBot) {
             return
         }
         val players = WishProtocol.requestPlayers(plaintext)
-        val linked = players.filter { bot.links.userFor(it) != null }
+        val banned = bot.bans.bannedCodes(players) // /crewstats-sperre: gesperrte Personen werden nie Jester
+        val linked = players.filter { normalizeFriendCode(it) !in banned && bot.links.userFor(it) != null }
         try {
             WebhookClient.createClient(message.jda, webhookId.toString(), token)
                 .editMessageById(message.idLong, WishProtocol.jesterReply(linked, token)).await()
