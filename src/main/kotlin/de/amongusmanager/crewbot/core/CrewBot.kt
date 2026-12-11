@@ -17,6 +17,8 @@ import de.amongusmanager.crewbot.modules.RoundsModule
 import de.amongusmanager.crewbot.modules.VoiceModule
 import de.amongusmanager.crewbot.modules.WebControlModule
 import de.amongusmanager.crewbot.services.LeaderboardExclusions
+import de.amongusmanager.crewbot.services.EventParticipation
+import de.amongusmanager.crewbot.services.EventRoleService
 import de.amongusmanager.crewbot.services.AchievementService
 import de.amongusmanager.crewbot.services.AuditLog
 import de.amongusmanager.crewbot.services.AutoJoinSettings
@@ -98,6 +100,8 @@ class CrewBot(val db: Database) {
     val levels = LevelService(db)
     val bets = BetService(db, levels)
     val events = EventService(db)
+    val eventParticipation = EventParticipation(db)
+    val eventRole = EventRoleService(eventParticipation) // Rolle für alle, die in den letzten 3 Wochen bei einem Event waren
     val rounds = RoundService(db, levels, bets)
     val audit = AuditLog({ jda }, Channels.LOG)
 
