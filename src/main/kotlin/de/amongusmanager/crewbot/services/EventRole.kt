@@ -60,8 +60,8 @@ fun planEventRole(
 /** Spieler aus „✅ Dabei gewesen“ einer „🏁 Event beendet“-Nachricht des Bots (leer, wenn es keine ist). */
 fun participantsOfEventSummary(embed: MessageEmbed?): Set<Long> {
     if (embed?.title?.startsWith(EventParticipation.SUMMARY_TITLE) != true) return emptySet()
-    val field = embed.fields.firstOrNull { it.name?.startsWith(EventParticipation.PRESENT_FIELD) == true } ?: return emptySet()
-    return Regex("<@!?(\\d+)>").findAll(field.value.orEmpty()).mapNotNullTo(LinkedHashSet()) { it.groupValues[1].toLongOrNull() }
+    val text = embed.fields.filter { it.name?.startsWith(EventParticipation.PRESENT_FIELD) == true }.joinToString("\n") { it.value.orEmpty() }
+    return Regex("<@!?(\\d+)>").findAll(text).mapNotNullTo(LinkedHashSet()) { it.groupValues[1].toLongOrNull() }
 }
 
 /** Letzte Event-Teilnahme je Spieler (Datenbank-Teil, ohne Discord). */
