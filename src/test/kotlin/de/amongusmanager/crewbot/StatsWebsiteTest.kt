@@ -200,6 +200,16 @@ open class StatsWebsiteTest {
         // Kaputte Einträge werden ignoriert
         assertEquals(setOf(kilian), LeaderboardExclusions.parse("[\"$kilian\", \"<script>\", 5, null]"))
         assertEquals(emptySet(), LeaderboardExclusions.parse("kein json"))
+
+        // /leaderboard im Discord an/aus (Standard an, überlebt Neustarts über settings)
+        assertTrue(exclusions.commandEnabled())
+        assertTrue(exclusions.setCommandEnabled(false))
+        assertFalse(exclusions.setCommandEnabled(false))
+        assertFalse(LeaderboardExclusions(s.bot.db).commandEnabled())
+        assertEquals("1", s.bot.db.getSetting(LeaderboardExclusions.COMMAND_DISABLED_KEY))
+        assertTrue(exclusions.setCommandEnabled(true))
+        assertTrue(exclusions.commandEnabled())
+        assertNull(s.bot.db.getSetting(LeaderboardExclusions.COMMAND_DISABLED_KEY))
     }
 
     @Test
