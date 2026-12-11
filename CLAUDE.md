@@ -218,6 +218,13 @@ Seit 10.10.2026 in Kotlin; der alte Python-Bot (discord.py) liegt im Git-Tag `py
   NICHT mehr beim Sperren, sondern erst per `/spieleabend-recap` (Admin) oder automatisch
   `RECAP_AFTER_HOURS` (5) nach Event-Start – Wunsch des Nutzers. Offene Recaps stehen in `settings`
   (`events.pending_recaps`, angelegt bei `/create-event`); ohne Runden wird nichts gepostet.
+- **Event-Rolle** (11.12.2026, Kilian: „Alle Spieler die innerhalb von 3 Wochen an einem Event teil genommen haben sollen diese
+  Rolle im DC bekommen“): `Roles.EVENT_PARTICIPANT` für alle, die in den letzten `Rules.EVENT_ROLE_DAYS` (21) Tagen „✅ Dabei
+  gewesen“ waren (angemeldet + ≥ 15 min im Voice, wie Event-XP); danach wird sie wieder entfernt (auch bei Hand vergebene).
+  `services/EventRole.kt`: letzte Teilnahme je Spieler in `settings` `events.last_participation` (Events selbst werden nach dem
+  Abschluss gelöscht), Abgleich beim Start, stündlich und nach jedem Event (`EventsModule`). Alte Teilnahmen einmalig aus den
+  „🏁 Event beendet“-Nachrichten der letzten 21 Tage (Marker `events.participation_backfill`); bis das klappt, wird nichts
+  entfernt. Bot-Rolle muss über der Event-Rolle stehen. Test: `EventRoleTest`. Mit echtem Discord ungetestet.
 - Level sinkt nie durch Wetteinsätze (nur Admin-Panel/Undo setzen es zurück).
 - Admin-Panel-Änderungen werden gebündelt (10 s) in den Log-Channel geschrieben.
 - Leaderboard: Medaillen (🥇🥈🥉) im Nickname; beim Sync werden alle Server-Mitglieder mit Medaille

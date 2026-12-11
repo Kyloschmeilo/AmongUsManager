@@ -94,6 +94,7 @@ object Channels {
 object Roles {
     const val AMONG_US_PING = 1515459584557322422L
     const val EVENT_MANAGER = 1515473925990256740L
+    const val EVENT_PARTICIPANT = 1580945071459803167L // wer in den letzten EVENT_ROLE_DAYS Tagen bei einem Event war
 }
 
 /** Spiel -> Rolle, die beim Event gepingt wird (Reihenfolge = Auswahlmenü). */
@@ -218,6 +219,7 @@ object Rules {
     const val RECAP_AFTER_HOURS = 5L // Spieleabend-Recap automatisch so lange nach Event-Start (vorher per /spieleabend-recap)
     const val EVENT_REMINDER_MINUTES = 15L // Erinnerung so viele Minuten vor Start
     const val EVENT_MIN_ATTENDANCE_MINUTES = 15 // so lange muss man im Voice sein, um als anwesend zu zählen
+    const val EVENT_ROLE_DAYS = 21L // Event-Rolle: so lange nach der letzten Teilnahme bleibt sie
 
     const val FUN_TIMEOUT_CHANCE = 0.10
     const val FUN_TIMEOUT_MINUTES = 10L
