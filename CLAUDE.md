@@ -424,6 +424,10 @@ Seit 10.10.2026 in Kotlin; der alte Python-Bot (discord.py) liegt im Git-Tag `py
   Top-Listen der Startseite und Rekorde ohne sie (`unranked` in `/api/players`, `rank()` in `metrics.ts` filtert; `StatsStore` lädt
   die Liste bei jedem Abgleich, nach der Aktion sofort), `/leaderboard` im Discord überspringt sie (keine Medaille). Profil, Runden,
   Vergleich, XP und Stats bleiben. Test: `adminsCanHidePlayersFromLeaderboards`.
+  Im selben Reiter schaltet ein Admin **`/leaderboard` im Discord an/aus** (11.12.2026, Kilian: „Lass mich den Leaderboard command
+  deaktivieren und aktivieren auf der website“): Aktion `admin.leaderboard.command` {enabled}, `settings` `leaderboard.command_disabled`
+  ("1" = aus, Standard an), Log-Channel-Eintrag; aus → Bot antwortet nur ephemeral „Das Leaderboard ist gerade deaktiviert.“,
+  Medaillen bleiben wie sie sind, Website-Bestenliste unverändert.
 - **Abstimmungen / Verdachts-Statistik** (03.11.2026, Kilian: wie oft jemand zu Recht oder zu Unrecht gevotet hat): aus den
   Meeting-Stimmen (`StatsSnapshot`): als Crew Impostor getroffen / Crewmate verdächtigt / übersprungen, Rauswürfe mit eigener
   Stimme richtig/falsch (`rightEjections`/`wrongEjections`), als Impostor `deceptions` (Crewmate mit rausgewählt), erhaltene
