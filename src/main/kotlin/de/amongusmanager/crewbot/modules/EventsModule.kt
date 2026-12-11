@@ -291,7 +291,12 @@ class EventsModule(private val bot: CrewBot) : CrewModule("Events", "📅") {
 
         val present = ArrayList<String>()
         val absent = ArrayList<String>()
-        bot.eventParticipation.record(playerIds.filter { event.attended(it) }, Instant.now())
+        try {
+            bot.eventParticipation.record(playerIds.filter { event.attended(it) }, Instant.now())
+        } catch (e: Exception) {
+            e.rethrowIfCancelled()
+            log.error("Event-Teilnahme {} konnte nicht gespeichert werden", event.messageId, e) // XP trotzdem auszahlen
+        }
         for (userId in playerIds) {
             if (!event.attended(userId)) {
                 absent.add("<@$userId>")
@@ -311,7 +316,7 @@ class EventsModule(private val bot: CrewBot) : CrewModule("Events", "📅") {
             .setFooter("Anwesend = mind. ${Rules.EVENT_MIN_ATTENDANCE_MINUTES} Minuten im Voice")
             .build()
         message.replyEmbeds(embed).setAllowedMentions(emptySet()).mentionRepliedUser(false).await()
-        syncEventRole() // neue Teilnehmer bekommen die Event-Rolle sofort
+        bot.scope.launch { syncEventRole() } // neue Teilnehmer bekommen die Rolle sofort, ohne die Event-Schleife aufzuhalten
     }
 
     /**
