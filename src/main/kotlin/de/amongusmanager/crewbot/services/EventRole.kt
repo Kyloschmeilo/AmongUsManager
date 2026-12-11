@@ -24,6 +24,8 @@ import de.amongusmanager.crewbot.core.parseJsonOrNull
 import de.amongusmanager.crewbot.core.rethrowIfCancelled
 import de.amongusmanager.crewbot.db.Database
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -109,9 +111,12 @@ class EventRoleService(private val participation: EventParticipation, private va
     private val log = LoggerFactory.getLogger(EventRoleService::class.java)
     private var warnedMissing = false
     private var warnedForbidden = false
+    private val running = Mutex() // Start, Stunden-Takt und Event-Ende nie gleichzeitig
 
-    /** Abgleich für alle Mitglieder von [guild]. Fehler werden geloggt, nie geworfen. */
-    suspend fun sync(guild: Guild, now: Instant = Instant.now()) {
+    /** Abgleich für alle Mitglieder von [guild]. Läuft nie doppelt gleichzeitig. */
+    suspend fun sync(guild: Guild, now: Instant = Instant.now()) = running.withLock { syncLocked(guild, now) }
+
+    private suspend fun syncLocked(guild: Guild, now: Instant) {
         val role = guild.getRoleById(roleId)
         if (role == null) {
             if (!warnedMissing) {
