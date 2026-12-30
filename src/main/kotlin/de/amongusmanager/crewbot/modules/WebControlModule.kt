@@ -209,6 +209,7 @@ class WebControlModule(private val bot: CrewBot) : CrewModule("Website", "🌐")
             "admin.settings" -> settings(member, p)
             "admin.modsetup" -> modSetup(member, p)
             "admin.leaderboard" -> leaderboard(member, p)
+            "admin.leaderboard.command" -> leaderboardCommand(member, p)
             else -> throw WebActionError("Unbekannte Aktion.")
         }
     }
@@ -470,7 +471,12 @@ class WebControlModule(private val bot: CrewBot) : CrewModule("Website", "🌐")
                 "hidden" to (keyOf(member) in hidden),
             )
         }.sortedWith(compareByDescending<JsonObject> { (it["xp"] as JsonPrimitive).content.toInt() }.thenBy { (it["name"] as JsonPrimitive).content.lowercase() })
-        return obj("members" to members, "xpPerLevel" to Rules.XP_PER_LEVEL, "leaderboardHidden" to hidden.toList())
+        return obj(
+            "members" to members,
+            "xpPerLevel" to Rules.XP_PER_LEVEL,
+            "leaderboardHidden" to hidden.toList(),
+            "leaderboardCommand" to bot.leaderboardExclusions.commandEnabled(),
+        )
     }
 
     /** Rollen, die das Admin-Panel vergeben darf: Rollen-Panel-Gruppen, Event Maker, Level-Belohnungen. */
@@ -753,6 +759,21 @@ class WebControlModule(private val bot: CrewBot) : CrewModule("Website", "🌐")
         }
         val message = if (hidden) "$name erscheint nicht mehr in den Bestenlisten." else "$name erscheint wieder in den Bestenlisten."
         return obj("ok" to true, "message" to message, "hidden" to hidden, "leaderboardHidden" to bot.leaderboardExclusions.keys().toList())
+    }
+
+    /** `/leaderboard` im Discord ein- oder ausschalten. */
+    private suspend fun leaderboardCommand(admin: Member, p: JsonObject): JsonObject {
+        val enabled = p.flag("enabled") ?: throw WebActionError("Einschalten oder ausschalten?")
+        if (bot.leaderboardExclusions.setCommandEnabled(enabled)) {
+            bot.audit.log(
+                Actor.of(admin),
+                if (enabled) "/leaderboard eingeschaltet (Website)" else "/leaderboard ausgeschaltet (Website)",
+                if (enabled) "Der Befehl zeigt wieder die Top 10." else "Der Befehl antwortet nur noch mit einem Hinweis.",
+                if (enabled) Palette.SUCCESS else Palette.ORANGE,
+            )
+        }
+        val message = if (enabled) "/leaderboard ist im Discord wieder an." else "/leaderboard ist im Discord jetzt aus."
+        return obj("ok" to true, "message" to message, "leaderboardCommand" to enabled)
     }
 
     // ==========================================

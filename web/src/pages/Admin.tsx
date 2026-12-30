@@ -53,7 +53,7 @@ interface Member extends Person {
   /** Aus den Bestenlisten ausgenommen. */
   hidden?: boolean;
 }
-interface MembersResponse { members: Member[]; xpPerLevel: number; leaderboardHidden?: string[] }
+interface MembersResponse { members: Member[]; xpPerLevel: number; leaderboardHidden?: string[]; leaderboardCommand?: boolean }
 
 const TABS = [
   { id: 'spieler', label: 'Spieler', icon: <UserCog className="icon icon--sm" aria-hidden="true" /> },
@@ -404,6 +404,8 @@ function LeaderboardTab({ members, onChange }: { members: MembersResponse; onCha
   const [query, setQuery] = useState('');
   const [onlyHidden, setOnlyHidden] = useState(false);
   useEffect(() => setHidden(new Set(members.leaderboardHidden ?? [])), [members]);
+  const [commandOn, setCommandOn] = useState(members.leaderboardCommand ?? true);
+  useEffect(() => setCommandOn(members.leaderboardCommand ?? true), [members]);
 
   const rows = useMemo(() => {
     const byKey = new Map<string, { key: string; name: string; person: Person; sub: string; games: number; profile: boolean; xp: number }>();
@@ -442,8 +444,36 @@ function LeaderboardTab({ members, onChange }: { members: MembersResponse; onCha
       if (r?.leaderboardHidden) setHidden(new Set(r.leaderboardHidden));
     });
 
+  const switchCommand = (on: boolean) =>
+    void action.run<ActionResult & { leaderboardCommand?: boolean }>('command', 'admin.leaderboard.command', { enabled: on }).then((r) => {
+      if (typeof r?.leaderboardCommand === 'boolean') setCommandOn(r.leaderboardCommand);
+    });
+
   return (
     <div className="stack">
+      <AdminCard
+        icon={<Trophy className="icon" aria-hidden="true" />}
+        title="/leaderboard im Discord"
+        caption={commandOn ? 'eingeschaltet' : 'ausgeschaltet'}
+      >
+        <div className="row">
+          <p className="caption" style={{ flex: 1, margin: 0 }}>
+            {commandOn
+              ? 'Jeder kann im Discord /leaderboard nutzen und sieht die Top 10.'
+              : 'Wer /leaderboard nutzt, bekommt nur den Hinweis, dass das Leaderboard gerade deaktiviert ist. Die Website-Bestenliste bleibt.'}
+          </p>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={commandOn}
+            className={commandOn ? 'btn btn--primary' : 'btn'}
+            disabled={action.busy !== null}
+            onClick={() => switchCommand(!commandOn)}
+          >
+            {action.busy === 'command' ? '…' : commandOn ? 'Ausschalten' : 'Einschalten'}
+          </button>
+        </div>
+      </AdminCard>
       <p className="caption">
         Ausgeblendete Spieler fehlen in der Bestenliste, den Top-Listen und Rekorden der Website und im Discord bei /leaderboard (dort auch ohne Medaille).
         Profil, Runden und Vergleich bleiben erreichbar, XP und Stats ändern sich nicht.

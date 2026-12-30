@@ -177,7 +177,7 @@ class ControlApi(
             "me", "events.list", "events.join", "events.leave", "events.create",
             "admin.overview", "admin.members", "admin.player.set", "admin.player.reset", "admin.player.role", "admin.wish",
             "admin.voice", "admin.round", "admin.round.cancel", "admin.mvp", "admin.post", "admin.settings", "admin.modsetup",
-            "admin.leaderboard",
+            "admin.leaderboard", "admin.leaderboard.command",
         )
     }
 }

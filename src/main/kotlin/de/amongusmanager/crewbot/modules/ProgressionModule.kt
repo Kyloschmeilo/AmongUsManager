@@ -71,6 +71,10 @@ class ProgressionModule(private val bot: CrewBot) : CrewModule("Level & Fortschr
                 .await()
         },
         SlashCommand("leaderboard", "Top 10 der Crew – die Top 3 bekommen Medaillen im Nickname") { event ->
+            if (!bot.leaderboardExclusions.commandEnabled()) { // Admin-Panel der Website
+                event.notify("🔒 Das Leaderboard ist gerade deaktiviert.", Tone.INFO)
+                return@SlashCommand
+            }
             val hidden = bot.leaderboardExclusions.keys()
             val ranking = bot.levels.ranking().filter { WebAuth.playerKeyOf(it.first) !in hidden } // Admin-Panel der Website
             if (ranking.isEmpty()) {

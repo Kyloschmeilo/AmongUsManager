@@ -8,6 +8,10 @@
  *  - Website: Bestenliste, Top-Listen auf der Startseite und Rekorde zeigen sie nicht (Profil, Runden, Vergleich bleiben).
  *  - Bot: `/leaderboard` überspringt sie, sie bekommen keine Medaille im Nickname.
  * Gesetzt wird nur über das Admin-Panel der Website (Aktion `admin.leaderboard`, der Bot prüft das Admin-Recht).
+ *
+ * Außerdem lässt sich `/leaderboard` im Discord ganz abschalten (Kilian, 11.12.2026: „Lass mich den Leaderboard command
+ * deaktivieren und aktivieren auf der website“): `settings` `leaderboard.command_disabled` = "1", Aktion
+ * `admin.leaderboard.command`. Abgeschaltet antwortet der Bot nur mit einem Hinweis; Medaillen bleiben, wie sie sind.
  */
 package de.amongusmanager.crewbot.services
 
@@ -33,8 +37,19 @@ class LeaderboardExclusions(private val db: Database) {
         true
     }
 
+    /** Ist `/leaderboard` im Discord eingeschaltet? (Standard: ja) */
+    fun commandEnabled(): Boolean = db.getSetting(COMMAND_DISABLED_KEY) == null
+
+    /** Schaltet `/leaderboard` an oder aus. `true`, wenn sich etwas geändert hat. */
+    fun setCommandEnabled(enabled: Boolean): Boolean = db.transaction {
+        if (commandEnabled() == enabled) return@transaction false
+        db.setSetting(COMMAND_DISABLED_KEY, if (enabled) null else "1")
+        true
+    }
+
     companion object {
         const val KEY = "leaderboard.hidden"
+        const val COMMAND_DISABLED_KEY = "leaderboard.command_disabled"
 
         /** Gleiche Form wie die Spielerschlüssel der Website (12 Hex-Zeichen). */
         val KEY_PATTERN = Regex("[0-9a-f]{12}")

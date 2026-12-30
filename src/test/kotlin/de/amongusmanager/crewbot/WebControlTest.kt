@@ -89,6 +89,16 @@ open class WebControlTest {
     // ---------- Warteschlange ----------
 
     @Test
+    fun websiteForwardsEveryActionTheBotKnows() {
+        // Die Website lässt nur Aktionen aus ControlApi.ACTIONS durch – jede, die der Bot bearbeitet, muss dort stehen
+        val source = Files.readString(java.nio.file.Path.of("src/main/kotlin/de/amongusmanager/crewbot/modules/WebControlModule.kt"))
+        val dispatch = source.substringAfter("return when (action) {").substringBefore("else ->")
+        val botActions = Regex(""""([a-z.]+)" ->""").findAll(dispatch).map { it.groupValues[1] }.toSet()
+        assertTrue("admin.leaderboard.command" in botActions)
+        assertEquals(botActions, ControlApi.ACTIONS)
+    }
+
+    @Test
     fun queueHandsRequestsFromWebsiteToBotExactlyOnce() {
         val (botDb, webDb) = databases()
         val bot = WebQueue(botDb)
