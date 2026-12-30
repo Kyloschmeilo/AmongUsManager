@@ -67,7 +67,7 @@ class EventService(private val db: Database) {
             for (userId in userIds) {
                 db.update(
                     "INSERT INTO event_attendance (message_id, user_id, minutes) VALUES (?, ?, ?)" +
-                        " ${db.onConflictUpdate("message_id, user_id")} minutes = minutes + ${db.excluded("minutes")}",
+                        " ${db.onConflictUpdate("message_id, user_id")} minutes = event_attendance.minutes + ${db.excluded("minutes")}",
                     messageId, userId, minutes,
                 )
             }

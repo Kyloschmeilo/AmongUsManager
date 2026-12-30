@@ -274,8 +274,10 @@ object JsonImport {
         var count = 0
         for ((uid, value) in data) {
             for ((achievementId, at) in value as JsonObject) {
+                // „Ersetzen“ wie INSERT OR REPLACE/REPLACE, in jedem Dialekt gleich (neue Zeile kommt ans Ende)
+                db.update("DELETE FROM achievements WHERE user_id = ? AND achievement_id = ?",uid.toLong(), achievementId)
                 db.update(
-                    "${db.insertOrReplace} INTO achievements (user_id, achievement_id, unlocked_at) VALUES (?, ?, ?)",
+                    "INSERT INTO achievements (user_id, achievement_id, unlocked_at) VALUES (?, ?, ?)",
                     uid.toLong(), achievementId, parseInstant(at.pyStr()),
                 )
                 count++

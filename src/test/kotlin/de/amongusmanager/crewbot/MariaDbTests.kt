@@ -3,7 +3,7 @@ package de.amongusmanager.crewbot
 import de.amongusmanager.crewbot.db.Database
 import de.amongusmanager.crewbot.db.Dialect
 import de.amongusmanager.crewbot.db.JsonImport
-import de.amongusmanager.crewbot.db.SqliteToMysql
+import de.amongusmanager.crewbot.db.DatabaseMove
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,8 +65,8 @@ class SqliteToMysqlTest {
 
         val mysql = TestMariaDb.newDatabase()
         assertEquals(Dialect.MYSQL, mysql.dialect)
-        assertNotNull(SqliteToMysql.copyIfNeeded(mysql, file), "Kopie muss laufen")
-        assertNull(SqliteToMysql.copyIfNeeded(mysql, file), "Zweiter Start kopiert nicht erneut")
+        assertNotNull(DatabaseMove.copyIfNeeded(mysql, file), "Kopie muss laufen")
+        assertNull(DatabaseMove.copyIfNeeded(mysql, file), "Zweiter Start kopiert nicht erneut")
         assertNull(JsonImport.runIfNeeded(mysql, Golden.dir.resolve("import")), "JSON-Import nach der Kopie nicht mehr nötig")
 
         val s = TestServices(mysql)
@@ -88,6 +88,6 @@ class SqliteToMysqlTest {
         val file = Files.createTempDirectory("crewbot-empty").resolve("crewbot.db")
         Database.open(file).close()
         val mysql = TestMariaDb.newDatabase()
-        assertNull(SqliteToMysql.copyIfNeeded(mysql, file))
+        assertNull(DatabaseMove.copyIfNeeded(mysql, file))
     }
 }

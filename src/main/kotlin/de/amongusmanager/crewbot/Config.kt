@@ -7,6 +7,8 @@
  */
 package de.amongusmanager.crewbot
 
+import de.amongusmanager.crewbot.db.Database
+import de.amongusmanager.crewbot.db.Dialect
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.ZoneId
@@ -51,19 +53,43 @@ object Env {
     val workerTokens: List<String>
         get() = get("WORKER_TOKENS").split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
-    /** MySQL/MariaDB statt SQLite, sobald DB_HOST gesetzt ist (Werte wie im Pelican-Panel unter „Datenbanken“). */
-    val mysql: MysqlConfig?
-        get() {
-            val host = get("DB_HOST").trim()
-            if (host.isEmpty()) return null
-            val missing = listOf("DB_NAME", "DB_USER", "DB_PASSWORD").filter { get(it).isEmpty() }
-            require(missing.isEmpty()) { "DB_HOST ist gesetzt, aber es fehlt: ${missing.joinToString(", ")}" }
-            return MysqlConfig(host, get("DB_NAME").trim(), get("DB_USER").trim(), get("DB_PASSWORD"))
+    /**
+     * Datenbank-Server statt SQLite, sobald DB_HOST gesetzt ist. DB_TYPE = postgres (PostgreSQL) oder mysql
+     * (MySQL/MariaDB, Standard wie bisher); ohne DB_TYPE gilt ein Host mit Port 5432 als PostgreSQL.
+     */
+    val database: ServerDbConfig? get() = serverDb("DB_")
+
+    /**
+     * Alte Datenbank für den Umzug (OLD_DB_TYPE, OLD_DB_HOST, OLD_DB_NAME, OLD_DB_USER, OLD_DB_PASSWORD): ist die neue
+     * Datenbank beim Start leer, kopiert der Bot alles von dort (z.B. MySQL des Panels → PostgreSQL).
+     */
+    val oldDatabase: ServerDbConfig? get() = serverDb("OLD_DB_")
+
+    private fun serverDb(prefix: String): ServerDbConfig? {
+        val host = get("${prefix}HOST").trim()
+        if (host.isEmpty()) return null
+        val missing = listOf("NAME", "USER", "PASSWORD").map { prefix + it }.filter { get(it).isEmpty() }
+        require(missing.isEmpty()) { "${prefix}HOST ist gesetzt, aber es fehlt: ${missing.joinToString(", ")}" }
+        val type = when (val raw = get("${prefix}TYPE").trim().lowercase()) {
+            "postgres", "postgresql", "pg" -> Dialect.POSTGRES
+            "mysql", "mariadb" -> Dialect.MYSQL
+            "" -> if (host.endsWith(":5432")) Dialect.POSTGRES else Dialect.MYSQL
+            else -> throw IllegalArgumentException("${prefix}TYPE unbekannt: $raw (erlaubt: postgres, mysql)")
         }
+        return ServerDbConfig(type, host, get("${prefix}NAME").trim(), get("${prefix}USER").trim(), get("${prefix}PASSWORD"))
+    }
 }
 
-data class MysqlConfig(val host: String, val name: String, val user: String, val password: String) {
-    override fun toString(): String = "MysqlConfig(host=$host, name=$name, user=$user)" // nie das Passwort loggen
+/** Zugang zu einem Datenbank-Server (PostgreSQL oder MySQL/MariaDB). */
+data class ServerDbConfig(val type: Dialect, val host: String, val name: String, val user: String, val password: String) {
+    /** [readOnly]: nur lesen (Stats-Website). [migrate] = false: kein Schema anlegen/ändern. */
+    fun open(readOnly: Boolean = false, migrate: Boolean = !readOnly): Database = when (type) {
+        Dialect.POSTGRES -> Database.postgres(host, name, user, password, readOnly, migrate)
+        Dialect.MYSQL -> Database.mysql(host, name, user, password, readOnly, migrate)
+        Dialect.SQLITE -> error("SQLite hat keinen Server")
+    }
+
+    override fun toString(): String = "ServerDbConfig(type=$type, host=$host, name=$name, user=$user)" // nie das Passwort loggen
 }
 
 val TIMEZONE: ZoneId = ZoneId.of("Europe/Berlin")

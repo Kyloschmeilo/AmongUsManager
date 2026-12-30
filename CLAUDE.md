@@ -1,6 +1,6 @@
 # Among Us Manager 2
 
-Discord-Bot (**Kotlin**, JDA 6.7, SQLite oder MySQL/MariaDB) für einen deutschen Among-Us-/Gaming-Server plus eine
+Discord-Bot (**Kotlin**, JDA 6.7, SQLite, PostgreSQL oder MySQL/MariaDB) für einen deutschen Among-Us-/Gaming-Server plus eine
 Among-Us-Mod „CrewStats“ (C#, BepInEx), die Rundendaten automatisch an den Bot schickt.
 Kommunikation mit dem Nutzer: **Deutsch**.
 
@@ -9,8 +9,11 @@ Seit 10.10.2026 in Kotlin; der alte Python-Bot (discord.py) liegt im Git-Tag `py
 ## Starten & Bauen
 - Tokens in `.env` (`DISCORD_TOKEN`, `WORKER_TOKENS` kommagetrennt) – niemals in den Code schreiben.
   Echte Umgebungsvariablen haben Vorrang vor der `.env`.
-- Datenbank: ohne weitere Angaben SQLite `data/crewbot.db`. Mit `DB_HOST`, `DB_NAME`, `DB_USER`,
-  `DB_PASSWORD` in der `.env` MySQL/MariaDB (Panel-Datenbank `s12_spieleabend` auf `45.81.233.92:3306` –
+- Datenbank: ohne weitere Angaben SQLite `data/crewbot.db`. Mit `DB_TYPE=postgres` + `DB_HOST`, `DB_NAME`, `DB_USER`,
+  `DB_PASSWORD` **PostgreSQL** (30.12.2026, Kilian: „Spieleabend bot auf postgreSql umstellen“; Treiber pgjdbc direkt
+  instanziiert, `stringtype=unspecified`). Umzug: leere neue Datenbank + `OLD_DB_TYPE/HOST/NAME/USER/PASSWORD` →
+  `db/DatabaseMove.kt` kopiert beim Start alles (seitenweise, eine Transaktion, Identity-Zähler danach per `setval`),
+  sonst aus `data/crewbot.db`. Mit `DB_TYPE=mysql` (bzw. ohne DB_TYPE und Port ≠ 5432) MySQL/MariaDB (Panel-Datenbank `s12_spieleabend` auf `45.81.233.92:3306` –
   nur aus dem Panel-Netz erreichbar, von zu Hause nicht; lokal daher SQLite benutzen). Treiber:
   MariaDB Connector/J (kann MySQL und MariaDB), direkt instanziiert (nicht über DriverManager).
 - Gradle-Wrapper (Gradle 9.7.1), Kotlin 2.4.21, Bytecode **Java 17** (`-Xjdk-release=17`).
@@ -64,10 +67,12 @@ Seit 10.10.2026 in Kotlin; der alte Python-Bot (discord.py) liegt im Git-Tag `py
   `onConflictUpdate`/`excluded`, `keepNewest`; MySQL verbindet bei abgelaufener Verbindung neu),
   `Schema.kt` (Tabellen je Dialekt – Änderungen in BEIDEN Listen als neue Version anhängen; Version in
   `PRAGMA user_version` bzw. Tabelle `schema_version`), `JsonImport.kt` (einmaliger Import der alten
-  JSON-Dateien, Marker `meta.json_import`), `SqliteToMysql.kt` (erster Start mit MySQL kopiert eine
-  vorhandene `data/crewbot.db`). Neues SQL muss in SQLite UND MySQL laufen: Spalten `key`/`value` in
-  Backticks, keine `rowid`-Tricks außer `ORDER BY rowid` (MySQL hat dafür eigene `rowid`-Spalten),
-  keine Subqueries mit LIMIT, IDs als BIGINT.
+  JSON-Dateien, Marker `meta.json_import`), `DatabaseMove.kt` (erster Start mit leerer Server-Datenbank kopiert
+  alte Server-Datenbank `OLD_DB_*` oder `data/crewbot.db`). Neues SQL muss in SQLite, MySQL UND PostgreSQL laufen:
+  Spalten `key`/`value` in Backticks (für PostgreSQL automatisch zu "…", `INSERT IGNORE` automatisch zu
+  `ON CONFLICT DO NOTHING` – `Database.postgresSql`), kein REPLACE, keine `rowid`-Tricks außer `ORDER BY rowid`
+  (MySQL/PostgreSQL haben dafür eigene `rowid`-Spalten), keine Subqueries mit LIMIT, IDs als BIGINT, GROUP BY nur
+  mit allen Spalten, bei `ON CONFLICT … SET x = tabelle.x + …` die Tabelle nennen. Schema: neue Version in allen drei Listen.
 - `services/` – Logik ohne UI, erreichbar als `bot.<name>`: `levels` (XP/Level/Ränge/Level-Rollen),
   `bets` (Wettbüro + Sperre), `rounds` (Rundenende), `events` (Erinnerung, Anwesenheit, Abschluss),
   `audit` (Log-Channel), `workers` (Worker-Bots fürs parallele Muten: `editVoice`, `setMute`,
@@ -866,6 +871,8 @@ Statistik, Embed, Rollen-Labels aller GMIA-nameKeys, Auto-Mute `silenced`).
 fehlen, Verknüpfungen, keine Friendcodes in der Ausgabe, HTTP-Routen, gebaute Seite vorhanden.
 `WebAccountsTest.kt`: Discord-Login (state, Abbrechen, Abmelden), Sitzungen, Profil-Regeln, Profil speichern (Origin, JSON,
 nur eigenes), Profilbilder (`DiscordSync`, Route, an/aus), keine Discord-IDs/CDN-Adressen in der Ausgabe – mit Fake-Discord.
+`PostgresTests.kt`: dieselben Tests gegen echtes PostgreSQL (zonky embedded-postgres, `TestPostgres`, Linux+Windows)
+plus Umzug SQLite/MySQL → PostgreSQL und zurück, Verbindungsabbruch, Nur-Lesen; `JarSmokeTest.jarMovesMysqlToPostgres`.
 `MariaDbTests.kt`: Pipeline-, Import-, Verhaltens-, Rollenwunsch-, TOR- und Website-Tests nochmal gegen einen echten MariaDB-Server
 (mariaDB4j startet ihn automatisch, `TestMariaDb`; die ERROR-Zeile „mysqld … failed unexpectedly“ am
 Ende kommt nur vom Beenden des Test-Servers) + Umzug SQLite → MySQL. `JarSmokeTest.kt` startet das

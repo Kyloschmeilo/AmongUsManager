@@ -3,7 +3,7 @@
  *
  * Läuft getrennt vom Bot (z.B. als eigener Server im Pelican-Panel) und liest dessen Datenbank nur.
  * Einstellungen in der .env im Arbeitsordner (echte Umgebungsvariablen haben Vorrang):
- *   DB_HOST, DB_NAME, DB_USER, DB_PASSWORD  – dieselbe MySQL/MariaDB-Datenbank wie der Bot
+ *   DB_TYPE, DB_HOST, DB_NAME, DB_USER, DB_PASSWORD  – dieselbe Datenbank wie der Bot (postgres oder mysql)
  *   (ohne DB_HOST: SQLite-Datei data/crewbot.db bzw. CREWBOT_DATA_DIR – nur, wenn die Website beim Bot liegt)
  *   WEB_PORT             – Port (Standard: SERVER_PORT des Panels, sonst 8080)
  *   WEB_ROUNDS_DIR       – statt der Datenbank einen Ordner mit Rundendateien der Mod lesen (zum Ausprobieren)
@@ -214,8 +214,8 @@ private fun syncDiscord(sync: DiscordSync?, store: StatsStore) {
 
 /** Zweite Verbindung zur Bot-Datenbank, beschreibbar, ohne Schema-Änderungen (nur für web_requests). */
 private fun openControlDatabase(): Database? = try {
-    val mysql = Env.mysql
-    if (mysql != null) Database.mysql(mysql.host, mysql.name, mysql.user, mysql.password, readOnly = false, migrate = false)
+    val server = Env.database
+    if (server != null) server.open(readOnly = false, migrate = false)
     else Database.openShared(BotPaths.database)
 } catch (e: Exception) {
     log.warn("🎛️ Bot-Steuerung aus – Datenbank nicht beschreibbar: {}", e.message)
@@ -232,13 +232,13 @@ private fun openSource(): Pair<StatsSource, Database?> {
         require(Files.isDirectory(path)) { "WEB_ROUNDS_DIR ist kein Ordner: $dir" }
         return DirectorySource(path) to null
     }
-    val mysql = Env.mysql
-    val db = if (mysql != null) {
-        Database.mysql(mysql.host, mysql.name, mysql.user, mysql.password, readOnly = true)
+    val server = Env.database
+    val db = if (server != null) {
+        server.open(readOnly = true)
     } else {
         require(Files.exists(BotPaths.database)) {
-            "Keine Datenbank gefunden. Trage in die .env dieselben Zeilen DB_HOST, DB_NAME, DB_USER und DB_PASSWORD ein wie " +
-                "beim Bot (MySQL des Panels) – oder starte die Website im Ordner des Bots (data/crewbot.db)."
+            "Keine Datenbank gefunden. Trage in die .env dieselben Zeilen DB_TYPE, DB_HOST, DB_NAME, DB_USER und DB_PASSWORD " +
+                "ein wie beim Bot (PostgreSQL bzw. MySQL) – oder starte die Website im Ordner des Bots (data/crewbot.db)."
         }
         Database.openReadOnly(BotPaths.database)
     }

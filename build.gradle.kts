@@ -20,6 +20,7 @@ dependencies {
     }
     implementation("org.xerial:sqlite-jdbc:3.53.4.0")
     implementation("org.mariadb.jdbc:mariadb-java-client:3.5.10") // MySQL/MariaDB (z.B. Datenbank des Panels)
+    implementation("org.postgresql:postgresql:42.7.15") // PostgreSQL
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     implementation("ch.qos.logback:logback-classic:1.5.38")
@@ -28,6 +29,8 @@ dependencies {
     testImplementation("ch.vorburger.mariaDB4j:mariaDB4j-core:3.3.1") // echter MariaDB-Server für die Tests
     testRuntimeOnly("ch.vorburger.mariaDB4j:mariaDB4j-db-winx64:11.4.5")
     testRuntimeOnly("ch.vorburger.mariaDB4j:mariaDB4j-db-linux64:11.4.5")
+    testImplementation("io.zonky.test:embedded-postgres:2.2.3") // echter PostgreSQL-Server für die Tests
+    testImplementation(enforcedPlatform("io.zonky.test.postgres:embedded-postgres-binaries-bom:18.7.0"))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

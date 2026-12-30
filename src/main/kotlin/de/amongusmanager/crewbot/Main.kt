@@ -5,7 +5,7 @@ import de.amongusmanager.crewbot.core.BotThread
 import de.amongusmanager.crewbot.core.CrewBot
 import de.amongusmanager.crewbot.db.Database
 import de.amongusmanager.crewbot.db.JsonImport
-import de.amongusmanager.crewbot.db.SqliteToMysql
+import de.amongusmanager.crewbot.db.DatabaseMove
 import net.dv8tion.jda.api.exceptions.InvalidTokenException
 import org.slf4j.LoggerFactory
 import java.util.concurrent.TimeUnit
@@ -42,19 +42,15 @@ fun main() {
 }
 
 /**
- * MySQL, wenn in der .env DB_HOST usw. stehen, sonst die SQLite-Datei data/crewbot.db.
- * Beim ersten Start werden vorhandene Daten übernommen (SQLite-Datei bzw. alte JSON-Dateien).
+ * PostgreSQL bzw. MySQL, wenn in der .env DB_HOST usw. stehen, sonst die SQLite-Datei data/crewbot.db.
+ * Beim ersten Start werden vorhandene Daten übernommen (alte Datenbank OLD_DB_*, SQLite-Datei bzw. alte JSON-Dateien).
  */
 private fun openDatabase(): Database {
-    val mysql = Env.mysql
-    val db = if (mysql != null) {
-        Database.mysql(mysql.host, mysql.name, mysql.user, mysql.password)
-    } else {
-        Database.open(BotPaths.database)
-    }
+    val db = Env.database?.open() ?: Database.open(BotPaths.database)
     log.info("🗄️ Datenbank: {}", db.description)
     try {
-        SqliteToMysql.copyIfNeeded(db, BotPaths.database)
+        val old = Env.oldDatabase
+        DatabaseMove.copyIfNeeded(db, BotPaths.database, old?.let { { it.open(migrate = false) } })
         JsonImport.runIfNeeded(db, BotPaths.dataDir)
     } catch (e: Exception) {
         db.close()

@@ -83,8 +83,10 @@ class AchievementService(
             for (achievement in ACHIEVEMENTS) {
                 if (achievement.id in have || !earned(achievement, history, player, stats, userId, streakRounds)) continue
                 val result = levels.addXp(userId, achievement.xp)
+                // „Ersetzen“ wie INSERT OR REPLACE/REPLACE, in jedem Dialekt gleich (neue Zeile kommt ans Ende)
+                db.update("DELETE FROM achievements WHERE user_id = ? AND achievement_id = ?",userId, achievement.id)
                 db.update(
-                    "${db.insertOrReplace} INTO achievements (user_id, achievement_id, unlocked_at) VALUES (?, ?, ?)",
+                    "INSERT INTO achievements (user_id, achievement_id, unlocked_at) VALUES (?, ?, ?)",
                     userId, achievement.id, clock(),
                 )
                 unlocks.add(Unlock(userId, achievement, result))
