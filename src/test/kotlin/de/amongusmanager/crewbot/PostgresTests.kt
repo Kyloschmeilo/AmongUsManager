@@ -92,6 +92,32 @@ class PostgresDialectTest {
         assertEquals("x", db.getSetting("vorher"), "Abfrage nach Verbindungsabbruch klappt wieder")
         db.close()
     }
+
+    @Test
+    fun writeAfterTerminatedSessionIsAppliedOnce() {
+        val name = TestPostgres.createDatabase()
+        val db = Database.postgres(TestPostgres.host, name, TestPostgres.USER, "")
+        val levels = de.amongusmanager.crewbot.services.LevelService(db)
+        levels.addXp(7, 10)
+        Database.postgres(TestPostgres.host, "postgres", TestPostgres.USER, "", migrate = false).use { admin ->
+            admin.query(
+                "SELECT pg_terminate_backend(pid) AS ok FROM pg_stat_activity WHERE datname = ? AND pid <> pg_backend_pid()", name,
+            ) { it.bool("ok") }
+        }
+        // Sitzung wurde beendet, bevor das UPDATE lief → nichts gespeichert, Wiederholung ist sicher und zählt genau einmal
+        db.update("UPDATE players SET xp = xp + 5 WHERE user_id = ?", 7L)
+        assertEquals(15, db.queryOne("SELECT xp FROM players WHERE user_id = ?", 7L) { it.int("xp") })
+        db.close()
+    }
+
+    @Test
+    fun onlySafeConnectionErrorsRepeatWrites() {
+        val db = TestPostgres.newDatabase()
+        assertTrue(db.notApplied(java.sql.SQLException("weg", "57P01")), "Server hat die Sitzung beendet")
+        assertTrue(db.notApplied(java.sql.SQLException("zu", "08003")), "Verbindung war schon zu")
+        assertTrue(!db.notApplied(java.sql.SQLException("Timeout", "08006")), "Abbruch beim Warten auf die Antwort: evtl. gespeichert")
+        db.close()
+    }
 }
 
 /** Umzug einer bestehenden Datenbank (SQLite-Datei oder MySQL/MariaDB) nach PostgreSQL. */
@@ -179,6 +205,17 @@ class PostgresMoveTest {
         TestServices(mysql).assertState(extra["state"]!!, "Nach dem Umzug PostgreSQL → MySQL")
         assertEquals(2, TestServices(mysql).archive.count())
         mysql.close()
+    }
+
+    @Test
+    fun oldDatabaseWithoutTablesIsNotCopied() {
+        val mysqlName = TestMariaDb.emptyReadOnly().use { it.description.substringAfter("MySQL ").substringBefore(" auf") }
+        val missingFile = Files.createTempDirectory("crewbot-none").resolve("crewbot.db")
+        val pg = TestPostgres.newDatabase()
+        assertNull(DatabaseMove.copyIfNeeded(pg, missingFile) {
+            Database.mysql("localhost:${TestMariaDb.port}", mysqlName, "root", "", migrate = false)
+        })
+        pg.close()
     }
 
     @Test

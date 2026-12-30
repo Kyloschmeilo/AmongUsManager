@@ -119,8 +119,12 @@ object DatabaseMove {
         }
     }
 
-    private fun isEmpty(db: Database): Boolean =
-        db.getSetting(JsonImport.MARKER) == null && count(db, "players") == 0
+    /** Leer = noch keine Tabellen des Bots (frisch angelegte Datenbank) oder weder Import-Marker noch Spieler. */
+    private fun isEmpty(db: Database): Boolean {
+        val tables = db.tableNames().map { it.lowercase() }.toSet()
+        if ("settings" !in tables || "players" !in tables) return true
+        return db.getSetting(JsonImport.MARKER) == null && count(db, "players") == 0
+    }
 
     private fun count(db: Database, table: String): Int =
         db.queryOne("SELECT COUNT(*) AS n FROM $table") { it.int("n") } ?: 0

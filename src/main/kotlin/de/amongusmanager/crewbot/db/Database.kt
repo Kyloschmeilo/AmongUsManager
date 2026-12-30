@@ -235,7 +235,7 @@ class Database private constructor(
 
     /** INSERT/UPDATE/DELETE – liefert die Anzahl geänderter Zeilen. */
     @Synchronized
-    fun update(sql: String, vararg params: Any?): Int = withConnection { connection ->
+    fun update(sql: String, vararg params: Any?): Int = withConnection(write = true) { connection ->
         connection.prepareStatement(dialectSql(sql)).use { statement ->
             bind(statement, params)
             statement.executeUpdate()
@@ -244,7 +244,7 @@ class Database private constructor(
 
     /** INSERT – liefert die neue Zeilen-ID. */
     @Synchronized
-    fun insert(sql: String, vararg params: Any?): Long = withConnection { connection ->
+    fun insert(sql: String, vararg params: Any?): Long = withConnection(write = true) { connection ->
         val prepared = if (dialect == Dialect.POSTGRES) {
             connection.prepareStatement(dialectSql(sql), arrayOf("id")) // PostgreSQL liefert sonst alle Spalten
         } else {
@@ -273,7 +273,7 @@ class Database private constructor(
     /** Dasselbe INSERT für viele Zeilen in wenigen Anfragen (schnell auch über das Netzwerk). */
     @Synchronized
     fun batch(sql: String, rows: List<List<Any?>>) {
-        withConnection { connection ->
+        withConnection(write = true) { connection ->
             connection.prepareStatement(dialectSql(sql)).use { statement ->
                 for ((index, row) in rows.withIndex()) {
                     bind(statement, row.toTypedArray())
@@ -291,7 +291,7 @@ class Database private constructor(
     /** Mehrere Befehle ohne Parameter (für das Schema). */
     @Synchronized
     fun executeScript(sql: String) {
-        withConnection { connection ->
+        withConnection(write = true) { connection ->
             connection.createStatement().use { statement ->
                 for (part in sql.split(";")) {
                     if (part.isNotBlank()) statement.execute(dialectSql(part))
@@ -387,13 +387,16 @@ class Database private constructor(
     /**
      * Führt [action] aus. Bei MySQL/PostgreSQL wird eine abgelaufene Verbindung vorher erneuert; reißt sie mitten in
      * einer einzelnen Abfrage ab (außerhalb einer Transaktion), wird einmal neu verbunden und wiederholt.
+     * Schreibende Befehle ([write]) nur, wenn sicher nichts gespeichert wurde ([notApplied]) – sonst könnte
+     * z.B. XP doppelt vergeben werden, wenn die Verbindung erst nach dem Speichern abreißt.
      */
-    private inline fun <T> withConnection(action: (Connection) -> T): T {
+    private inline fun <T> withConnection(write: Boolean = false, action: (Connection) -> T): T {
         ensureConnection()
         try {
             return action(connection).also { lastUsed = System.nanoTime() }
         } catch (e: SQLException) {
             if (!dialect.isServer || transactionDepth > 0 || !isConnectionError(e)) throw e
+            if (write && !notApplied(e)) throw e
             log.warn("Datenbankverbindung verloren ({}) – verbinde neu", e.message)
             reconnect()
             return action(connection).also { lastUsed = System.nanoTime() }
@@ -423,6 +426,13 @@ class Database private constructor(
         }
         connection = connect()
     }
+
+    /**
+     * Fehler, bei dem ein schreibender Befehl sicher nicht gespeichert wurde: Verbindung war schon zu, bevor er
+     * rausging (08003), oder PostgreSQL hat die Sitzung beendet und damit alles Laufende zurückgerollt (57P0x).
+     */
+    internal fun notApplied(e: SQLException): Boolean =
+        e.sqlState == "08003" || e.sqlState?.startsWith("57P") == true
 
     private fun isConnectionError(e: SQLException): Boolean =
         e.sqlState?.startsWith("08") == true || e is java.sql.SQLNonTransientConnectionException ||
