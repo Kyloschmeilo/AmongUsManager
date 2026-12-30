@@ -177,6 +177,24 @@ class EventsModule(private val bot: CrewBot) : CrewModule("Events", "📅") {
                 delay(maxOf(0L, 60_000L - elapsed))
             }
         }
+        // Event-Rolle: beim Start (holt beim ersten Mal alte Teilnahmen nach), danach jede Stunde
+        bot.scope.launch {
+            while (isActive) {
+                syncEventRole()
+                delay(60 * 60_000L)
+            }
+        }
+    }
+
+    private suspend fun syncEventRole() {
+        for (guild in bot.jda.guilds) {
+            try {
+                bot.eventRole.sync(guild)
+            } catch (e: Exception) {
+                e.rethrowIfCancelled()
+                log.error("Event-Rolle konnte nicht abgeglichen werden", e)
+            }
+        }
     }
 
     /** Erinnern -> Anwesenheit messen -> nach Ende abrechnen & sperren -> Spieleabend-Recap, wenn fällig. */
@@ -273,6 +291,12 @@ class EventsModule(private val bot: CrewBot) : CrewModule("Events", "📅") {
 
         val present = ArrayList<String>()
         val absent = ArrayList<String>()
+        try {
+            bot.eventParticipation.record(playerIds.filter { event.attended(it) }, Instant.now())
+        } catch (e: Exception) {
+            e.rethrowIfCancelled()
+            log.error("Event-Teilnahme {} konnte nicht gespeichert werden", event.messageId, e) // XP trotzdem auszahlen
+        }
         for (userId in playerIds) {
             if (!event.attended(userId)) {
                 absent.add("<@$userId>")
@@ -292,6 +316,7 @@ class EventsModule(private val bot: CrewBot) : CrewModule("Events", "📅") {
             .setFooter("Anwesend = mind. ${Rules.EVENT_MIN_ATTENDANCE_MINUTES} Minuten im Voice")
             .build()
         message.replyEmbeds(embed).setAllowedMentions(emptySet()).mentionRepliedUser(false).await()
+        bot.scope.launch { syncEventRole() } // neue Teilnehmer bekommen die Rolle sofort, ohne die Event-Schleife aufzuhalten
     }
 
     /**
