@@ -1,6 +1,6 @@
 # Among Us Manager 2
 
-Discord-Bot (**Kotlin**, JDA 6, SQLite oder MySQL) für unseren Among-Us- und Gaming-Server: Level & XP, Wettbüro,
+Discord-Bot (**Kotlin**, JDA 6, SQLite, PostgreSQL oder MySQL) für unseren Among-Us- und Gaming-Server: Level & XP, Wettbüro,
 Rollenwünsche, Events mit Anwesenheit, Voice-Steuerung mit Worker-Bots, Minecraft-Kopplung und die automatische
 Auswertung der **CrewStats-Mod** ([eigenes Repo](https://github.com/Kyloschmeilo/CrewStats)).
 
@@ -22,19 +22,24 @@ Alle Discord-IDs (Channels, Rollen) und Spielregeln stehen in
 ## Daten
 
 Standard ist die SQLite-Datei `data/crewbot.db` (wird beim ersten Start angelegt).
-Stattdessen eine **MySQL/MariaDB-Datenbank** (z.B. die des Pelican-Panels unter „Datenbanken“):
-in der `.env` eintragen –
+Stattdessen eine **PostgreSQL-Datenbank** – in der `.env` eintragen:
 
 ```
-DB_HOST=45.81.233.92:3306
-DB_NAME=s12_spieleabend
-DB_USER=u12_…
+DB_TYPE=postgres
+DB_HOST=mein-server:5432
+DB_NAME=crewbot
+DB_USER=crewbot
 DB_PASSWORD=…
 ```
 
-Beim ersten Start übernimmt der Bot automatisch die vorhandenen Daten: eine bestehende
-`data/crewbot.db` (falls er vorher mit SQLite lief), sonst die JSON-Dateien des alten Python-Bots.
-Die alten Dateien bleiben unverändert als Backup liegen.
+Mit `DB_TYPE=mysql` (Standard, wenn `DB_TYPE` fehlt und der Port nicht 5432 ist) geht weiter auch
+**MySQL/MariaDB**, z.B. die Datenbank des Pelican-Panels unter „Datenbanken“.
+
+Beim ersten Start mit einer leeren Datenbank übernimmt der Bot automatisch die vorhandenen Daten:
+aus der alten Datenbank, wenn `OLD_DB_TYPE`, `OLD_DB_HOST`, `OLD_DB_NAME`, `OLD_DB_USER`, `OLD_DB_PASSWORD`
+gesetzt sind (z.B. MySQL des Panels → PostgreSQL), sonst aus einer bestehenden `data/crewbot.db`, sonst aus
+den JSON-Dateien des alten Python-Bots. Die Quelle bleibt unverändert als Backup. Die Stats-Website braucht
+dieselben `DB_*`-Zeilen wie der Bot.
 
 ## Aufbau (`src/main/kotlin/de/amongusmanager/crewbot/`)
 

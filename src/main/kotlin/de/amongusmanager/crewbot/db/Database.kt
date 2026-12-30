@@ -1,10 +1,11 @@
 /*
- * Datenbank des Bots: entweder die SQLite-Datei data/crewbot.db (Standard) oder eine MySQL/MariaDB-
- * Datenbank, z.B. die des Pelican-Panels (Zugangsdaten in der .env, siehe Config.kt).
+ * Datenbank des Bots: entweder die SQLite-Datei data/crewbot.db (Standard), eine PostgreSQL- oder eine
+ * MySQL/MariaDB-Datenbank (Zugangsdaten in der .env, siehe Config.kt).
  *
  * Alle Zugriffe laufen über diese Klasse. Mehrteilige Änderungen (z.B. eine Mod-Runde auswerten)
  * passieren in einer Transaktion – entweder wird alles gespeichert oder nichts.
- * SQL, das sich zwischen SQLite und MySQL unterscheidet, kommt aus den Dialekt-Helfern unten.
+ * SQL, das sich zwischen SQLite und MySQL unterscheidet, kommt aus den Dialekt-Helfern unten. Für PostgreSQL
+ * wird dasselbe SQL beim Ausführen angepasst ([postgresSql]): `Spalte` → "Spalte", INSERT IGNORE → ON CONFLICT DO NOTHING.
  */
 package de.amongusmanager.crewbot.db
 
@@ -21,7 +22,12 @@ import java.sql.Types
 import java.time.Instant
 import java.util.Properties
 
-enum class Dialect { SQLITE, MYSQL }
+enum class Dialect {
+    SQLITE, MYSQL, POSTGRES;
+
+    /** Datenbank-Server (Netzwerk) statt Datei: Verbindungen können ablaufen und werden neu aufgebaut. */
+    val isServer: Boolean get() = this != SQLITE
+}
 
 class Database private constructor(
     val dialect: Dialect,
@@ -48,7 +54,7 @@ class Database private constructor(
     }
 
     companion object {
-        /** MySQL trennt ungenutzte Verbindungen nach einiger Zeit – vorher kurz prüfen. */
+        /** MySQL/PostgreSQL (bzw. Firewalls dazwischen) trennen ungenutzte Verbindungen nach einiger Zeit – vorher kurz prüfen. */
         private const val VALIDATE_AFTER_NANOS = 30_000_000_000L
 
         fun open(file: Path): Database {
@@ -119,18 +125,59 @@ class Database private constructor(
                 }
             }
         }
+
+        /**
+         * PostgreSQL, z.B. host = "localhost:5432" (ohne Port: 5432). [readOnly]: nur lesen (Stats-Website), kein Schema
+         * anlegen. [migrate] = false: beschreibbar, aber ohne Schema-Änderungen (Stats-Website → Auftrags-Tabelle des Bots).
+         */
+        fun postgres(host: String, name: String, user: String, password: String, readOnly: Boolean = false, migrate: Boolean = !readOnly): Database {
+            val url = "jdbc:postgresql://$host/$name"
+            val properties = Properties().apply {
+                setProperty("user", user)
+                setProperty("password", password)
+                setProperty("connectTimeout", "10")
+                setProperty("socketTimeout", "60")
+                setProperty("ApplicationName", if (readOnly) "StatsWebsite" else "AmongUsManager")
+                // Text-Parameter ohne festen Typ schicken: PostgreSQL wandelt sie passend zur Spalte um (wie SQLite/MySQL)
+                setProperty("stringtype", "unspecified")
+                if (readOnly) setProperty("readOnlyMode", "always")
+            }
+            // Treiber direkt benutzen statt über DriverManager – im Fat-JAR ist auf die Service-Registrierung kein Verlass
+            val driver = org.postgresql.Driver()
+            val description = "PostgreSQL $name auf $host" + if (readOnly) " (nur lesen)" else ""
+            return Database(Dialect.POSTGRES, description, readOnly, botSchema = migrate) {
+                (driver.connect(url, properties) ?: error("PostgreSQL-Treiber lehnt die URL ab: $url")).also { connection ->
+                    if (readOnly) connection.isReadOnly = true
+                }
+            }
+        }
+
+        private val INSERT_IGNORE = Regex("""^\s*INSERT\s+IGNORE\s+""", RegexOption.IGNORE_CASE)
+        private val postgresCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        /**
+         * Das (für SQLite/MySQL geschriebene) SQL für PostgreSQL: Bezeichner in `Backticks` → "doppelte Anführungszeichen",
+         * `INSERT IGNORE …` → `INSERT … ON CONFLICT DO NOTHING`. Werte kommen immer als Parameter, nie im SQL-Text.
+         */
+        fun postgresSql(sql: String): String = postgresCache.getOrPut(sql) {
+            var result = sql.replace('`', '"')
+            if (INSERT_IGNORE.containsMatchIn(result)) {
+                result = result.replaceFirst(INSERT_IGNORE, "INSERT ").trimEnd().removeSuffix(";") + " ON CONFLICT DO NOTHING"
+            }
+            result
+        }
     }
+
+    /** SQL im Dialekt dieser Datenbank (nur PostgreSQL wird angepasst). */
+    private fun dialectSql(sql: String): String = if (dialect == Dialect.POSTGRES) postgresSql(sql) else sql
 
     // ---------- Dialekt-Helfer ----------
 
-    /** „Einfügen, falls noch nicht vorhanden“. */
-    val insertIgnore: String get() = if (dialect == Dialect.MYSQL) "INSERT IGNORE" else "INSERT OR IGNORE"
-
-    /** „Einfügen oder vorhandene Zeile ersetzen“. */
-    val insertOrReplace: String get() = if (dialect == Dialect.MYSQL) "REPLACE" else "INSERT OR REPLACE"
+    /** „Einfügen, falls noch nicht vorhanden“ (PostgreSQL: wird zu `INSERT … ON CONFLICT DO NOTHING`). */
+    val insertIgnore: String get() = if (dialect == Dialect.SQLITE) "INSERT OR IGNORE" else "INSERT IGNORE"
 
     /** Größerer von zwei Werten (SQL-Funktion). */
-    val greatest: String get() = if (dialect == Dialect.MYSQL) "GREATEST" else "MAX"
+    val greatest: String get() = if (dialect == Dialect.SQLITE) "MAX" else "GREATEST"
 
     /** Anfang eines „bei Konflikt aktualisieren“-Teils, danach folgen die Zuweisungen. */
     fun onConflictUpdate(conflictColumns: String): String =
@@ -156,7 +203,7 @@ class Database private constructor(
         try {
             connection.autoCommit = false
         } catch (e: SQLException) {
-            if (dialect != Dialect.MYSQL || !isConnectionError(e)) throw e
+            if (!dialect.isServer || !isConnectionError(e)) throw e
             log.warn("Datenbankverbindung verloren ({}) – verbinde neu", e.message)
             reconnect()
             connection.autoCommit = false
@@ -189,7 +236,7 @@ class Database private constructor(
     /** INSERT/UPDATE/DELETE – liefert die Anzahl geänderter Zeilen. */
     @Synchronized
     fun update(sql: String, vararg params: Any?): Int = withConnection { connection ->
-        connection.prepareStatement(sql).use { statement ->
+        connection.prepareStatement(dialectSql(sql)).use { statement ->
             bind(statement, params)
             statement.executeUpdate()
         }
@@ -198,7 +245,12 @@ class Database private constructor(
     /** INSERT – liefert die neue Zeilen-ID. */
     @Synchronized
     fun insert(sql: String, vararg params: Any?): Long = withConnection { connection ->
-        connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS).use { statement ->
+        val prepared = if (dialect == Dialect.POSTGRES) {
+            connection.prepareStatement(dialectSql(sql), arrayOf("id")) // PostgreSQL liefert sonst alle Spalten
+        } else {
+            connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)
+        }
+        prepared.use { statement ->
             bind(statement, params)
             statement.executeUpdate()
             statement.generatedKeys.use { keys -> if (keys.next()) keys.getLong(1) else -1L }
@@ -207,7 +259,7 @@ class Database private constructor(
 
     @Synchronized
     fun <T> query(sql: String, vararg params: Any?, map: (Row) -> T): List<T> = withConnection { connection ->
-        connection.prepareStatement(sql).use { statement ->
+        connection.prepareStatement(dialectSql(sql)).use { statement ->
             bind(statement, params)
             statement.executeQuery().use { resultSet ->
                 val row = Row(resultSet)
@@ -222,7 +274,7 @@ class Database private constructor(
     @Synchronized
     fun batch(sql: String, rows: List<List<Any?>>) {
         withConnection { connection ->
-            connection.prepareStatement(sql).use { statement ->
+            connection.prepareStatement(dialectSql(sql)).use { statement ->
                 for ((index, row) in rows.withIndex()) {
                     bind(statement, row.toTypedArray())
                     statement.addBatch()
@@ -242,20 +294,21 @@ class Database private constructor(
         withConnection { connection ->
             connection.createStatement().use { statement ->
                 for (part in sql.split(";")) {
-                    if (part.isNotBlank()) statement.execute(part)
+                    if (part.isNotBlank()) statement.execute(dialectSql(part))
                 }
             }
         }
     }
 
-    /** Schema-Version (SQLite: `PRAGMA user_version`, MySQL: Tabelle `schema_version`). */
+    /** Schema-Version (SQLite: `PRAGMA user_version`, MySQL/PostgreSQL: Tabelle `schema_version`). */
     @Synchronized
     fun userVersion(): Int = withConnection { connection ->
         connection.createStatement().use { statement ->
             if (dialect == Dialect.SQLITE) {
                 statement.executeQuery("PRAGMA user_version").use { it.next(); it.getInt(1) }
             } else {
-                statement.execute("CREATE TABLE IF NOT EXISTS schema_version (version INT NOT NULL) ENGINE=InnoDB")
+                val engine = if (dialect == Dialect.MYSQL) " ENGINE=InnoDB" else ""
+                statement.execute("CREATE TABLE IF NOT EXISTS schema_version (version INT NOT NULL)$engine")
                 statement.executeQuery("SELECT MAX(version) FROM schema_version").use { it.next(); it.getInt(1) }
             }
         }
@@ -274,18 +327,20 @@ class Database private constructor(
     /** Namen aller Tabellen des Bots (für Kopie und Prüfungen). */
     @Synchronized
     fun tableNames(): List<String> = withConnection { connection ->
-        connection.metaData.getTables(connection.catalog, null, "%", arrayOf("TABLE")).use { tables ->
+        // PostgreSQL: nur das eigene Schema (sonst kämen Tabellen aller sichtbaren Schemas mit)
+        val schema = if (dialect == Dialect.POSTGRES) connection.schema else null
+        connection.metaData.getTables(connection.catalog, schema, "%", arrayOf("TABLE")).use { tables ->
             val result = ArrayList<String>()
             while (tables.next()) result.add(tables.getString("TABLE_NAME"))
             result
         }
     }
 
-    /** Liest beliebige Zeilen als Spalte -> Wert (für die Kopie SQLite -> MySQL). */
+    /** Liest beliebige Zeilen als Spalte -> Wert (für den Umzug in eine andere Datenbank). */
     @Synchronized
     fun queryRaw(sql: String): List<LinkedHashMap<String, Any?>> = withConnection { connection ->
         connection.createStatement().use { statement ->
-            statement.executeQuery(sql).use { resultSet ->
+            statement.executeQuery(dialectSql(sql)).use { resultSet ->
                 val meta = resultSet.metaData
                 val result = ArrayList<LinkedHashMap<String, Any?>>()
                 while (resultSet.next()) {
@@ -298,7 +353,7 @@ class Database private constructor(
         }
     }
 
-    /** Behält nur die [limit] neuesten Zeilen (höchste `id`) einer Tabelle – funktioniert in SQLite und MySQL. */
+    /** Behält nur die [limit] neuesten Zeilen (höchste `id`) einer Tabelle – funktioniert in allen Dialekten. */
     fun keepNewest(table: String, limit: Int) {
         val cutoff = queryOne("SELECT id FROM $table ORDER BY id DESC LIMIT 1 OFFSET ?", limit - 1) { it.long("id") }
             ?: return
@@ -330,7 +385,7 @@ class Database private constructor(
     // ---------- Verbindung ----------
 
     /**
-     * Führt [action] aus. Bei MySQL wird eine abgelaufene Verbindung vorher erneuert; reißt sie mitten in
+     * Führt [action] aus. Bei MySQL/PostgreSQL wird eine abgelaufene Verbindung vorher erneuert; reißt sie mitten in
      * einer einzelnen Abfrage ab (außerhalb einer Transaktion), wird einmal neu verbunden und wiederholt.
      */
     private inline fun <T> withConnection(action: (Connection) -> T): T {
@@ -338,7 +393,7 @@ class Database private constructor(
         try {
             return action(connection).also { lastUsed = System.nanoTime() }
         } catch (e: SQLException) {
-            if (dialect != Dialect.MYSQL || transactionDepth > 0 || !isConnectionError(e)) throw e
+            if (!dialect.isServer || transactionDepth > 0 || !isConnectionError(e)) throw e
             log.warn("Datenbankverbindung verloren ({}) – verbinde neu", e.message)
             reconnect()
             return action(connection).also { lastUsed = System.nanoTime() }
@@ -346,7 +401,7 @@ class Database private constructor(
     }
 
     private fun ensureConnection() {
-        if (dialect != Dialect.MYSQL || transactionDepth > 0) return
+        if (!dialect.isServer || transactionDepth > 0) return
         if (System.nanoTime() - lastUsed < VALIDATE_AFTER_NANOS) return
         val valid = try {
             connection.isValid(5)
@@ -371,6 +426,7 @@ class Database private constructor(
 
     private fun isConnectionError(e: SQLException): Boolean =
         e.sqlState?.startsWith("08") == true || e is java.sql.SQLNonTransientConnectionException ||
+            e.sqlState?.startsWith("57P") == true || // PostgreSQL: Server beendet/startet neu (z.B. 57P01 admin_shutdown)
             e is java.sql.SQLTransientConnectionException
 
     private fun bind(statement: PreparedStatement, params: Array<out Any?>) {
@@ -401,7 +457,12 @@ class Row(private val resultSet: ResultSet) {
     fun int(column: String): Int = resultSet.getInt(column)
     fun double(column: String): Double = resultSet.getDouble(column)
     fun string(column: String): String = resultSet.getString(column)
-    fun bool(column: String): Boolean = resultSet.getInt(column) != 0
+    fun bool(column: String): Boolean = when (val value = resultSet.getObject(column)) {
+        is Boolean -> value // echte BOOLEAN-Werte (PostgreSQL-Funktionen)
+        is Number -> value.toLong() != 0L
+        null -> false
+        else -> value.toString().toLongOrNull()?.let { it != 0L } ?: value.toString().equals("true", ignoreCase = true)
+    }
     fun instant(column: String): Instant = Instant.ofEpochMilli(resultSet.getLong(column))
 
     fun longOrNull(column: String): Long? = resultSet.getLong(column).takeUnless { resultSet.wasNull() }
